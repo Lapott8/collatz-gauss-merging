@@ -1,0 +1,891 @@
+\documentclass[11pt]{amsart}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1.2in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage{verbatim}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+
+% Unicode characters that occur in the Lean listings
+\newcommand{\ttu}[1]{\makebox[0.525em][c]{\ensuremath{#1}}}
+\DeclareUnicodeCharacter{2200}{\ttu{\forall}}
+\DeclareUnicodeCharacter{2203}{\ttu{\exists}}
+\DeclareUnicodeCharacter{2264}{\ttu{\le}}
+\DeclareUnicodeCharacter{2227}{\ttu{\wedge}}
+\DeclareUnicodeCharacter{2192}{\ttu{\to}}
+\DeclareUnicodeCharacter{2260}{\ttu{\ne}}
+\DeclareUnicodeCharacter{03C1}{\ttu{\rho}}
+\DeclareUnicodeCharacter{27E8}{\ttu{\langle}}
+\DeclareUnicodeCharacter{27E9}{\ttu{\rangle}}
+\DeclareUnicodeCharacter{00AC}{\ttu{\neg}}
+\newenvironment{lean}{\small\verbatim}{\endverbatim}
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{conjecture}[theorem]{Conjecture}
+\newtheorem{hypothesis}[theorem]{Hypothesis}
+\newtheorem{claim}[theorem]{Claim}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\Zi}{\mathbb{Z}[i]}
+\newcommand{\PP}{\mathbb{P}}
+\newcommand{\EE}{\mathbb{E}}
+\newcommand{\vp}{v_\pi}
+\newcommand{\cpi}{\boldsymbol{\pi}}% the number 3.14159..., as distinct from the prime \pi=1+i
+\newcommand{\EZ}{\EE_d[Z]}
+
+\begin{document}
+
+\title[Merging of nearby orbits for a Collatz-type map on $\Zi$]{Merging of nearby orbits for a Collatz-type map\\ on the Gaussian integers}
+\author{Giovanni Piva}
+\date{30 December 2026. Version 2}
+\subjclass[2020]{Primary 11B83; Secondary 37A44, 11K41, 68V20}
+\keywords{Collatz problem, Gaussian integers, coalescence of orbits, formal proof, Lean 4}
+
+\begin{abstract}
+Let $\pi=1+i$. On the Gaussian integers we study the map $T(z)=z/\pi$ if $\pi$ divides $z$ and $T(z)=3z+u(z)$ otherwise, where $u(z)$ is the unit congruent to $z$ modulo $\pi^3$. With this choice every odd step is followed by at least three divisions, and one round multiplies the modulus by $3/4$ in geometric mean. We ask when two starting points $z$ and $z+d$ reach the same point after the same number of steps and of divisions. Let $1-f_k(d)$ be the proportion of residue classes modulo $\pi^k$ in which this is not decided by the first $k$ digits of $z$. We prove that $f_k(d)\to 1$ for every $d\neq 0$, and that
+\[ \frac{1}{2\sqrt m}\ \le\ 1-f_k(d)\ \le\ \frac{C_d}{\sqrt k},\qquad m=\lfloor (k+2)/3\rfloor . \]
+We also prove $\liminf_k\,(1-f_k(d))\sqrt k\ \ge\ \sqrt{6/\cpi}\;\EZ\ \ge 1.38$, and $\ge 2.30$ for $d=1$, where $\EZ$ is the mean number of level-zero active times before merging. Here and below the bold $\cpi$ is the number $3.14159\ldots$, as distinct from the prime $\pi$. These statements are formalized in Lean~4 without Mathlib and checked by the Lean kernel. We conjecture that $(1-f_k(d))\sqrt k$ converges to $\sqrt{8/\cpi}\;\EZ$, about $4.29$ for $d=1$; we reduce the conjecture to a concentration hypothesis on the spacing of active times and report numerical evidence. Further results concern invariant lines, the threshold $|m|=4$ for the multiplier in the family $mz+c\,u(z)$, and the twelve cycles found numerically. The statements, proofs, computations and formalization were produced with AI assistance, as described in Section~\ref{sec:ai}.
+\end{abstract}
+
+\maketitle
+
+\section{Introduction}
+
+\subsection{The map}
+The Collatz map sends an even integer $n$ to $n/2$ and an odd integer $n$ to $3n+1$. The Collatz conjecture says that every positive integer reaches~$1$; see Lagarias \cite{Lagarias85,LagariasBook}. Tao \cite{Tao22} proved that almost all orbits attain almost bounded values.
+
+In the ring $\Zi$ of Gaussian integers the prime $\pi=1+i$ has norm $2$ and takes the place of the prime~$2$. A Gaussian integer $z=a+bi$ is divisible by $\pi$ exactly when $a+b$ is even; we call such $z$ \emph{even} and the others \emph{odd}. There are $2^k$ residue classes modulo $\pi^k$, and every class has a unique representative $b_0+b_1\pi+\dots+b_{k-1}\pi^{k-1}$ with digits $b_j\in\{0,1\}$. We call $b_0,\dots,b_{k-1}$ the first $k$ digits of~$z$.
+
+Every odd $z$ is congruent modulo $\pi^3$ to exactly one of the units $1,i,-1,-i$ (Lemma~\ref{lem:unit}); we write $u(z)$ for it. The map studied in this paper is
+\[
+T(z)=\begin{cases} z/\pi & \text{if $z$ is even,}\\ 3z+u(z) & \text{if $z$ is odd.}\end{cases}
+\]
+Because $3\equiv -1 \pmod{\pi^4}$, the number $3z+u(z)$ is always divisible by $\pi^3$. An odd step is therefore followed by at least three divisions, and by four on average. Three divisions divide the modulus by $2^{3/2}\approx 2.83$, which is less than $3$; the fourth division is what makes the map contract on average, by the factor $3/(\sqrt2)^4=3/4$, the same as for the classical map.
+
+\subsection{Merging}
+Two orbits \emph{merge} if they reach a common point after the same number of steps, and \emph{merge synchronously} if in addition they have made the same number of divisions by then. For the classical map the Collatz conjecture would put all positive integers in the basin of one cycle, but it does not say which pairs reach a common point at the same time; consecutive integers of the same height were studied by Gao \cite{Gao93}. Here we fix a nonzero Gaussian integer $d$ and ask for how many $z$ the orbits of $z$ and $z+d$ merge synchronously.
+
+The answer is read from the digits of~$z$. Each step of an orbit consumes a bounded number of digits, so the event ``$z$ and $z+d$ merge synchronously, and the first $k$ digits of $z$ are enough to see it'' is a union of classes modulo $\pi^k$ (Theorem~\ref{thm:digits}). We write $f_k(d)$ for the proportion of the $2^k$ classes in which it holds. The sequence $f_k(d)$ is non-decreasing in~$k$, and the set of $z$ for which $z$ and $z+d$ merge has lower density at least $f_k(d)$ for every~$k$.
+
+\subsection{Results}
+The main results are the following.
+\begin{itemize}[leftmargin=2em]
+\item \emph{Density one} (Theorem~\ref{thm:density}). For every $d\ne0$, $f_k(d)\to1$. So the set of $z$ for which $z$ and $z+d$ merge synchronously has density one, whatever $d$ is.
+\item \emph{Rate} (Theorems~\ref{thm:lower} and~\ref{thm:upper}). For every $d\neq0$ there is a constant $C_d$ with $1/(2\sqrt m)\le 1-f_k(d)\le C_d/\sqrt k$, where $m=\lfloor(k+2)/3\rfloor$. The order $1/\sqrt k$ is exact.
+\item \emph{Constant} (Proposition~\ref{prop:constant}). $\liminf_k (1-f_k(d))\sqrt k\ge\sqrt{6/\cpi}\,\EZ$, with $\EZ\ge1$ for every $d\neq0$ and $\EE_1[Z]\ge1.669$.
+\item \emph{Conjecture} (Conjecture~\ref{conj:B}). $(1-f_k(d))\sqrt k\to\sqrt{8/\cpi}\,\EZ$. We prove that this follows from a concentration hypothesis (Proposition~\ref{prop:conditional}), which we could not prove.
+\end{itemize}
+The mechanism behind all four is a random walk. Following the two orbits step by step, the difference between the numbers of multiplications they have made performs a lazy symmetric walk on the integers (Theorem~\ref{thm:walk}); merging requires this walk to be at~$0$, and the $1/\sqrt k$ comes from the return times of the walk.
+
+Table~\ref{tab:status} lists every numbered result with its status. We use five labels.
+\begin{description}[leftmargin=2em,font=\normalfont\itshape]
+\item[Lean-verified.] The statement is written in Lean~4 \cite{Lean4} and its proof is accepted by the Lean kernel, with no axioms beyond the three standard ones. Trusting such a result requires trusting the kernel and reading the formal definitions, which are short and are reproduced in Section~\ref{sec:lean}.
+\item[Hand proof.] A proof written in this paper. None of the hand proofs has been formalized or refereed.
+\item[Proposed.] An argument adapted from the literature whose details we have checked only in part.
+\item[Conjecture or hypothesis.] Not proved.
+\item[Measured.] A numerical observation, with the sample size stated.
+\end{description}
+
+\begin{table}[ht]
+\caption{Status of the results.}\label{tab:status}
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.31\textwidth}>{\raggedright\arraybackslash}p{0.44\textwidth}>{\raggedright\arraybackslash}p{0.17\textwidth}@{}}
+\toprule
+Result & Content & Status\\
+\midrule
+Theorems \ref{thm:wellposed}--\ref{thm:symmetry} & divisibility by $\pi^3$, law of the divisions, symmetry & hand proof\\
+Theorems \ref{thm:digits}, \ref{thm:family} & merging is read from digits; explicit family & hand proof\\
+Theorem \ref{thm:counts} & exact values of $f_k(1)$, $f_k(1+i)$ for small $k$ & finite computation\\
+Theorems \ref{thm:walk}, \ref{thm:gap} & the level is a lazy walk; the gap stays bounded & hand proof\\
+Theorem \ref{thm:reach} & merging is reachable from every state & Lean-verified\\
+Theorem \ref{thm:density} & $f_k(d)\to1$ & Lean-verified\\
+Theorems \ref{thm:lower}, \ref{thm:upper} & $1/(2\sqrt m)\le 1-f_k(d)\le C_d/\sqrt k$ & Lean-verified\\
+Proposition \ref{prop:constant} & lower bounds $1.38$ and $2.30$ for the constant & Lean-verified\\
+Proposition \ref{prop:conditional} & Hypothesis \ref{hyp:H1} implies Conjecture \ref{conj:B} & hand proof\\
+Lemma \ref{lem:waiting} & the waiting lemma & Lean-verified\\
+Conjecture \ref{conj:B}, Hypotheses \ref{hyp:H1}, \ref{hyp:H2} & the constant $\sqrt{8/\cpi}\,\EZ$ & open; measured\\
+Propositions \ref{prop:axes}, \ref{prop:threshold} & invariant lines; threshold $|m|=4$ & hand proof\\
+Proposition \ref{prop:syracuse}, Claim \ref{claim:fourier} & single-orbit mixing modulo $3^n$ & hand proof; proposed\\
+Conjecture \ref{conj:cycles} & every orbit ends in one of twelve cycles & open; measured\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Organization}
+Section~\ref{sec:map} defines the map and proves its basic properties. Section~\ref{sec:merging} relates merging to digits. Section~\ref{sec:pair} follows a pair of orbits and introduces the level, the gap and the active times. Sections~\ref{sec:density} and~\ref{sec:rate} contain the Lean-verified theorems on density and rate. Section~\ref{sec:constant} states the conjecture on the constant and what is known about it. Section~\ref{sec:further} collects results on variants of the map and on single orbits, and Section~\ref{sec:cycles} the data on cycles. Section~\ref{sec:lean} describes the formalization, Section~\ref{sec:related} the related work, and Section~\ref{sec:ai} how the paper was produced.
+
+\section{The map}\label{sec:map}
+
+\subsection{Notation}
+Throughout, $\pi=1+i$, so that $\pi^2=2i$, $\pi^3=-2+2i$ and $\pi^4=-4$. The number $3.14159\ldots$ is printed in bold, $\cpi$, to keep it apart from this prime; it occurs only under the square roots of constants such as $\sqrt{6/\cpi}$ and $\sqrt{8/\cpi}$, which come from the asymptotics of the simple random walk, and in the Fourier estimate of Claim~\ref{claim:fourier}. For a nonzero $z\in\Zi$ we write $\vp(z)$ for the exponent of $\pi$ in $z$, $|z|$ for the modulus and $N(z)=|z|^2$ for the norm. Thus $z$ is even when $\vp(z)\ge1$.
+
+\begin{lemma}\label{lem:unit}
+Every odd $z=a+bi$ is congruent modulo $\pi^3$ to exactly one unit $u(z)$. Explicitly, let $s=1$ if $a+b\equiv1\pmod 4$ and $s=-1$ if $a+b\equiv3\pmod4$. Then $u(z)=s$ if $a$ is odd and $u(z)=s\,i$ if $b$ is odd.
+\end{lemma}
+
+\begin{proof}
+Two distinct units differ by $\pm2$, $\pm2i$ or $\pm1\pm i$. These numbers have norm $4$ or $2$, and $\pi^3$ has norm $8$, so no two units are congruent modulo~$\pi^3$. There are four odd classes modulo $\pi^3$ and four units, all odd, so each odd class contains exactly one unit. For the formula, note that $\pi^3=2i\pi$, so a number $x+yi$ is divisible by $\pi^3$ exactly when $x$ and $y$ are even and $x+y$ is divisible by~$4$. If $a$ is odd then $z-s=(a-s)+bi$ has even coordinates with sum $a+b-s\equiv0\pmod4$. The case $b$ odd is the same with $z-si=a+(b-s)i$.
+\end{proof}
+
+\begin{definition}\label{def:T}
+The map $T\colon\Zi\to\Zi$ is given by $T(z)=z/\pi$ for even $z$ and $T(z)=3z+u(z)$ for odd~$z$. For odd $z$ we write $a(z)=\vp(3z+u(z))$ and $S(z)=(3z+u(z))/\pi^{a(z)}$. We call the passage from an odd $z$ to the next odd point $S(z)$ a \emph{round}; it consists of one multiplication and $a(z)$ divisions.
+\end{definition}
+
+For example, the orbit of $1$ is the cycle
+\[ 1\to 4\to 2-2i\to -2i\to -1-i\to -1\to -4\to -2+2i\to 2i\to 1+i\to 1 . \]
+
+\begin{theorem}[the map is well posed; hand proof]\label{thm:wellposed}
+For every odd $z$ the number $3z+u(z)$ is divisible by $\pi^3$. Hence every round contains at least three divisions, and $|S(z)|\le(3|z|+1)/2^{3/2}$.
+\end{theorem}
+
+\begin{proof}
+Since $4=-\pi^4$ we have $3\equiv-1\pmod{\pi^4}$, so $3z+u(z)\equiv u(z)-z\equiv0\pmod{\pi^3}$. The bound follows from $|3z+u(z)|\le3|z|+1$ and $|\pi|^3=2^{3/2}$.
+\end{proof}
+
+Since $3/2^{3/2}\approx1.06$, three divisions are not enough to make a round contract. The next theorem shows that a round has four divisions on average.
+
+\begin{theorem}[law of the number of divisions; hand proof]\label{thm:divisions}
+Among the odd Gaussian integers, those with $a(z)=3+j$ are the union of residue classes of total density $2^{-(j+1)}$, for $j=0,1,2,\dots$ The mean of $a(z)$ is $4$, and the geometric mean of the factor $3/|\pi|^{a(z)}$ is $3/4$. The numbers of divisions of successive rounds are independent: the odd $z$ whose first $n$ rounds have $3+g_1,\dots,3+g_n$ divisions have density $2^{-(g_1+1)}\cdots2^{-(g_n+1)}$ among the odd numbers.
+\end{theorem}
+
+\begin{proof}
+Write $z=u+\pi^3w$ with $u=u(z)$ and $w\in\Zi$. Then $3z+u=4u+3\pi^3w=\pi^3(3w-\pi u)$. Put $t=3w-\pi u$. Since $3$ is invertible modulo every power of $\pi$, as $w$ runs over the classes modulo $\pi^n$ so does $t$, for each fixed~$u$. Hence $\vp(t)=j$ on a set of density $2^{-(j+1)}$, and on that set $S(z)=t/\pi^j$ is uniformly distributed over the odd classes modulo every power of~$\pi$. The same argument applies to $S(z)$, and the statement for $n$ rounds follows by induction. The mean is $\sum_j(3+j)2^{-(j+1)}=4$.
+\end{proof}
+
+We checked the first statement by enumeration on all $131{,}072$ odd classes modulo~$\pi^{18}$.
+
+\begin{theorem}[symmetry; hand proof]\label{thm:symmetry}
+$T(iz)=i\,T(z)$ for every $z$. Consequently, for $z\neq0$ no two of the four points $z,iz,-z,-iz$ merge.
+\end{theorem}
+
+\begin{proof}
+Multiplication by $i$ preserves parity, and $iz\equiv i\,u(z)\pmod{\pi^3}$ gives $u(iz)=i\,u(z)$. If $T^n(z)=T^n(i^kz)=i^kT^n(z)$ with $i^k\neq1$, then $T^n(z)=0$. But $T(w)=0$ only for $w=0$, because $|3w+u(w)|\ge3|w|-1\ge2$ for odd~$w$.
+\end{proof}
+
+\section{Merging and digits}\label{sec:merging}
+
+\begin{definition}\label{def:merge}
+Two Gaussian integers $z,z'$ \emph{merge} if $T^n(z)=T^n(z')$ for some $n\ge0$. They \emph{merge synchronously} if moreover the first $n$ steps of the two orbits contain the same number of divisions, and hence the same number of multiplications.
+\end{definition}
+
+\begin{definition}\label{def:need}
+The \emph{digit need} $\beta_n(z)$ of the first $n$ steps of the orbit of $z$ is the maximum, over these steps, of the number of divisions made before the step plus $1$ if the step is a division and plus $3$ if it is a multiplication. Equivalently, $\beta_0(z)=0$ and
+\[ \beta_{n+1}(z)=\begin{cases}1+\beta_n(T(z)) & \text{if $z$ is even,}\\ \max\{3,\beta_n(T(z))\} & \text{if $z$ is odd.}\end{cases} \]
+\end{definition}
+
+\begin{lemma}[locality; hand proof, also Lean-verified]\label{lem:locality}
+Suppose $\beta_n(z)\le k$ and $z'\equiv z\pmod{\pi^k}$. Then the first $n$ steps of $z'$ have the same types and use the same units as those of $z$, and
+\[ T^n(z')=T^n(z)+3^{m}\,\frac{z'-z}{\pi^{e}}, \]
+where $m$ and $e$ are the numbers of multiplications and divisions among the $n$ steps.
+\end{lemma}
+
+\begin{proof}
+By induction on the number $j$ of steps made. After $j$ steps, with $m_j$ multiplications and $e_j$ divisions, the difference of the two orbits is $3^{m_j}(z'-z)/\pi^{e_j}$, which is divisible by $\pi^{k-e_j}$. If the next step of $z$ is a division then $k-e_j\ge1$ by the definition of the need, so the two points have the same parity. If it is a multiplication then $k-e_j\ge3$, so the two points are odd with the same unit. In both cases the formula persists.
+\end{proof}
+
+\begin{definition}\label{def:fk}
+For $d\in\Zi$ and $k\ge0$ let $M_k(d)$ be the set of $z$ for which there is an $n$ with $T^n(z)=T^n(z+d)$, the same number of divisions in the first $n$ steps of both orbits, $\beta_n(z)\le k$ and $\beta_n(z+d)\le k$.
+\end{definition}
+
+\begin{theorem}[merging is read from the digits; hand proof]\label{thm:digits}
+\leavevmode
+\begin{enumerate}[label=\textup{(\roman*)},beginpenalty=10000]
+\item $M_k(d)$ is a union of residue classes modulo $\pi^k$. We write $f_k(d)$ for the number of these classes divided by~$2^k$.
+\item $f_k(d)$ is non-decreasing in~$k$.
+\item The set of $z$ for which $z$ and $z+d$ merge synchronously has lower density at least $f_k(d)$, for every~$k$.
+\item $f_k(d)=f_k(id)=f_k(\bar d)$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+(i) Let $z\in M_k(d)$ with witness $n$, and let $z'=z+\pi^kt$. By Lemma~\ref{lem:locality}, applied to $z$ and to $z+d$, we get $T^n(z')=T^n(z)+3^m\pi^{k-e}t$ and $T^n(z'+d)=T^n(z+d)+3^{m}\pi^{k-e}t$, with the same $m$ and $e$ because the two orbits have the same numbers of multiplications and divisions. So $z'\in M_k(d)$ with the same witness. This is where synchrony is used. (ii) and (iii) are immediate, since $M_k(d)\subset M_{k+1}(d)$. (iv) By Theorem~\ref{thm:symmetry} the map $z\mapsto iz$ sends the pair $(z,z+d)$ to $(iz,iz+id)$ and commutes with~$T$ up to the factor~$i$. For conjugation, $u(\bar z)=\overline{u(z)}$ because $\bar\pi=-i\pi$ generates the same ideal, and $T(\bar z)$ equals $\overline{T(z)}$ at an odd step and $-i\,\overline{T(z)}$ at a division. Hence $T^n(\bar z)=\varepsilon\,\overline{T^n(z)}$ with a unit $\varepsilon$ that depends only on the number of divisions, which is the same for the two orbits of a synchronous pair.
+\end{proof}
+
+\begin{theorem}[an explicit family; hand proof]\label{thm:family}
+If $z\equiv2$ or $z\equiv5$ modulo $\pi^5$, then $T^3(z)=T^3(z+1)$, with two divisions on each side. For every $w\in\Zi$,
+\begin{align*}
+T^3\bigl(2+(4+4i)w\bigr)&=T^3\bigl(3+(4+4i)w\bigr)=-4i+(6-6i)w,\\
+T^3\bigl(5+(4+4i)w\bigr)&=T^3\bigl(6+(4+4i)w\bigr)=-8i+(6-6i)w.
+\end{align*}
+Similarly, if $z\equiv2+2i$ or $z\equiv5+5i$ modulo $8$, then $T^4(z)=T^4(z+1+i)$.
+\end{theorem}
+
+\begin{proof}
+A direct computation. For the first line: $2+(4+4i)w$ is even, and two divisions give $-i+(2-2i)w$. Since $2-2i=-\pi^3$, this point is odd with unit $-i$, and the multiplication gives $-4i+(6-6i)w$. On the other side $3+(4+4i)w$ is odd with unit $-1$, the multiplication gives $8+(12+12i)w$, and two divisions give $-4i+(6-6i)w$. The other cases are similar.
+\end{proof}
+
+For instance, with $w=2+i$ the points $9+12i$ and $10+12i$ both reach $18-14i$ in three steps. The theorem gives two classes out of $32$ in $M_5(1)$ and two out of $64$ in $M_6(1+i)$.
+
+\begin{theorem}[exact values; finite computation]\label{thm:counts}
+The values of $f_k(1)$ and $f_k(1+i)$ in the upper part of Table~\ref{tab:fk} are exact. In particular $f_{24}(1)=33.270\%$ and $f_{20}(1+i)=23.644\%$.
+\end{theorem}
+
+For a fixed class modulo $\pi^k$ one follows the two orbits for as long as the digit need stays at most~$k$, which is a finite computation. For $d=1$ this gives $744$ classes out of $4{,}096$ at $k=12$ and $15{,}924$ out of $65{,}536$ at $k=16$; the count at $k=12$ was repeated by evaluating the Lean definitions of Section~\ref{sec:lean}. The lower part of the table is a Monte Carlo estimate.
+
+\begin{table}[ht]
+\caption{The proportion $f_k(d)$ of classes modulo $\pi^k$ in which merging is decided with $k$ digits. Upper part: exact. Lower part: estimates from $2{,}000$ random classes, with $95\%$ intervals.}\label{tab:fk}
+\small
+\begin{tabular}{@{}rll@{}}
+\toprule
+$k$ & $f_k(1)$ & $f_k(1+i)$\\
+\midrule
+5 & 6.25\% & 0\%\\
+6 & 6.25\% & 3.13\%\\
+8 & 10.94\% & 5.47\%\\
+12 & 18.16\% & 12.21\%\\
+16 & 24.30\% & 18.32\%\\
+20 & 29.21\% & 23.64\%\\
+24 & 33.27\% & \\
+\midrule
+64 & $53.4\%\pm2.2$ & \\
+1{,}024 & $87.0\%\pm1.5$ & \\
+8{,}192 & $95.1\%\pm1.0$ & \\
+32{,}768 & $97.5\%\pm0.7$ & \\
+65{,}536 & $98.2\%\pm0.5$ & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{remark}[comparison with the classical map; measured]
+With the same criterion applied to $n$ and $n+1$ on the classes modulo $2^k$ for the classical map, we measured $38.5\%$ at $k=16$, $73.8\%\pm1.1$ at $k=1{,}024$ and $95.5\%\pm0.5$ at $k=65{,}536$. With few digits the classical map merges more often ($38.5\%$ against $24.3\%$ at $k=16$); with many digits the map $T$ merges more often ($87.0\%$ against $73.8\%$ at $k=1{,}024$).
+\end{remark}
+
+\section{A pair of orbits in division time}\label{sec:pair}
+
+\subsection{Division time and random digits}
+For a pair of orbits it is convenient to count time in divisions. Let
+\[
+D(z)=\begin{cases} z/\pi & \text{if $z$ is even,}\\ (3z+u(z))/\pi & \text{if $z$ is odd.}\end{cases}
+\]
+One step of $D$ is one division, preceded by a multiplication when the point is odd. We call a step even or odd according to the parity of the point it starts from. By Theorem~\ref{thm:wellposed} an odd step is followed by two even steps, which we call \emph{forced}.
+
+From now on $z$ is random: its digits $b_0,b_1,b_2,\dots$ are independent and uniform on $\{0,1\}$. Formally $z$ is a Haar-distributed element of the ring of $\pi$-adic integers, to which parity, $u$, $T$ and $D$ extend because they depend on finitely many digits. The probability of an event that depends on the first $k$ digits is the proportion of classes modulo $\pi^k$ in which it holds; in particular $f_k(d)=\PP(z\in M_k(d))$.
+
+Fix $d\in\Zi$, $d\neq0$, and put $x_t=D^t(z)$ and $y_t=D^t(z+d)$. Let $m_x(t)$ and $m_y(t)$ be the numbers of odd steps among the first $t$ steps of the two orbits.
+
+\begin{definition}\label{def:level}
+The \emph{level} at time $t$ is $k_t=m_y(t)-m_x(t)$. A point is \emph{busy} at time $t$ if one of its two previous steps was odd, and \emph{free} otherwise. A time at which both points are free is a \emph{common free time}. The \emph{merging time} $\tau$ is the first $t$ with $x_t=y_t$ and $m_x(t)=m_y(t)$, or $\infty$ if there is none.
+\end{definition}
+
+\begin{lemma}[fresh digits; hand proof]\label{lem:fresh}
+\leavevmode
+\begin{enumerate}[label=\textup{(\roman*)},beginpenalty=10000]
+\item The types of the steps of $x$ and $y$ at times $s<t$ depend only on $b_0,\dots,b_{t-1}$. So do the level $k_t$ and the events that $x$, or $y$, is free at time~$t$.
+\item If $x$ is free at time $t$ for $z=z_0$, then for every $w$
+\[ x_t(z_0+\pi^tw)=x_t(z_0)+3^{m_x(t)}w . \]
+Hence, given $b_0,\dots,b_{t-1}$, the parity of $x_t$ changes when $b_t$ changes: it is a fair coin. The same holds for $y$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+If $x$ is free at time $t$, its odd steps occurred at times $s\le t-3$, and the unit used at time $s$ depends on $x_s$ modulo $\pi^3$, hence on the digits up to $b_{s+2}$. So Lemma~\ref{lem:locality} applies with $k=t$ and gives (ii). If $x$ is busy at time $t$ its step at time $t$ is even whatever the later digits are. Statement (i) follows by induction on~$t$.
+\end{proof}
+
+\begin{definition}\label{def:gap}
+At a common free time $t$ the \emph{gap} is $c_t=y_t-3^{k}x_t$ if $k=k_t\ge0$, and $c_t=x_t-3^{-k}y_t$ if $k<0$. A common free time is \emph{active} if the gap is odd and a \emph{waiting time} if the gap is even.
+\end{definition}
+
+By Lemma~\ref{lem:fresh}(ii) the gap depends only on $b_0,\dots,b_{t-1}$: the two terms in $w$ cancel. Explicitly, if the odd steps of $x$ occurred at times $t_1<\dots<t_{m}$ with units $u_1,\dots,u_m$, then
+\begin{equation}\label{eq:orbit}
+x_t=\frac{3^{m}z+A_x(t)}{\pi^t},\qquad A_x(t)=\sum_{j=1}^{m}3^{m-j}u_j\,\pi^{t_j},
+\end{equation}
+and for $k\ge0$
+\begin{equation}\label{eq:gap}
+c_t=\frac{3^{m_y(t)}d+A_y(t)-3^{k}A_x(t)}{\pi^t}.
+\end{equation}
+At a common free time both parities are decided by the digit $b_t$, and they are different exactly when the gap is odd. At an active time a fair coin decides which of the two points is odd.
+
+\begin{lemma}[merging time and digits; hand proof]\label{lem:tau}
+If $z\in M_k(d)$ then $\tau\le k$. If $\tau\le k-2$ then $z\in M_k(d)$. Hence
+\[ \PP(\tau>k)\ \le\ 1-f_k(d)\ \le\ \PP(\tau>k-2). \]
+\end{lemma}
+
+\begin{proof}
+Suppose $x_\tau=y_\tau$ with $m$ multiplications on each side. Then $T^{\tau+m}(z)=T^{\tau+m}(z+d)$ with $\tau$ divisions each. A division made at division time $s\le\tau-1$ has need $s+1\le\tau$, and a multiplication made at time $s\le\tau-1$ has need $s+3\le\tau+2$. So $z\in M_{\tau+2}(d)$.
+
+Conversely let $n$ be a witness for $z\in M_k(d)$, with $e$ divisions on each side. If the $n$th step is a multiplication on both sides, from points $p$ and $q$, then $3(p-q)=u(q)-u(p)$ has modulus at most $2$, so $p=q$ and $n-1$ is also a witness. If the $n$th step is a division on both sides, the common point is $x_e=y_e$ and $\tau\le e\le k$. If it is a multiplication on one side, say from the point $p=x_e$, and a division on the other, then $y_e=3p+u(p)$, so $x_{e+1}=y_{e+1}$ with equal numbers of multiplications, and $\tau\le e+1$; the multiplication has need $e+3\le k$.
+\end{proof}
+
+\subsection{The level is a lazy symmetric walk}
+
+\begin{theorem}[hand proof]\label{thm:walk}
+Let $t$ be a common free time.
+\begin{enumerate}[label=\textup{(\roman*)}]
+\item If $t$ is a waiting time, the two points make steps of the same type. With probability $1/2$ both are even and the next common free time is $t+1$; with probability $1/2$ both are odd and the next common free time is $t+3$. The level does not change.
+\item If $t$ is active, the next common free time is $t+E$ and the level there is $k_t+J$, where $J$ takes the values $-1,0,+1$ with probabilities $1/4,1/2,1/4$ and $E$ has generating function
+\begin{equation}\label{eq:gf}
+\EE\bigl[s^{E}\bigr]=\frac{s^3(1+s)}{4-s^2-s^3}.
+\end{equation}
+The pair $(J,E)$ is independent of the digits $b_0,\dots,b_{t-1}$.
+\end{enumerate}
+\end{theorem}
+
+In particular $\EE[E]=6$, with $\PP(E=3)=\PP(E=4)=1/4$, $\PP(E=5)=1/16$ and $\PP(E=6)=1/8$, and $E$ has an exponential tail, since the denominator of \eqref{eq:gf} has no zero in the disc $|s|\le1.3$. We call the interval from an active time to the next common free time an \emph{active excursion}.
+
+\begin{proof}
+(i) Both points are free with the same parity. If they are even, both divide and are free at time $t+1$. If they are odd, both multiply, both are busy at times $t+1$ and $t+2$, and both are free at $t+3$.
+
+(ii) Say $x$ is the odd point; by Lemma~\ref{lem:fresh} this is decided by a fair coin. After time $t$ the point $x$ is busy for two steps while $y$ is free. Call $F_2$ the situation in which one point has two forced divisions left and the other is free, and $F_1$ the situation in which it has one left. In either situation the free point is even or odd with probability $1/2$, by Lemma~\ref{lem:fresh} applied to that point alone, independently of all earlier digits.
+
+From $F_2$: if the free point is even, the next time is in $F_1$. If it is odd, it multiplies, which brings the level back; at the next time both points are busy, and at the one after the situation is $F_1$ with the roles exchanged. From $F_1$: if the free point is even, the next time is a common free time and the excursion ends. If it is odd, it multiplies and the next time is in $F_2$ with the roles exchanged.
+
+Each multiplication made during the excursion after the first one changes the net jump of the level from $\pm1$ to $0$ or back. So the jump at the end is $\pm1$ if the number of these multiplications is even and $0$ if it is odd. Let $\alpha$ and $\beta$ be the probabilities of an even number starting from $F_2$ and from $F_1$. From the description above $\alpha=\beta/2+(1-\beta)/2=1/2$. Hence $J=0$ with probability $1/2$, and otherwise the sign of $J$ is that of the first coin.
+
+For the length, let $A(s)$ and $B(s)$ be the generating functions of the time left from $F_2$ and from $F_1$. Then $A=\tfrac12(s+s^2)B$ and $B=\tfrac12s+\tfrac12sA$, which gives $A=s^2(1+s)/(4-s^2-s^3)$, and $\EE[s^E]=sA(s)$.
+\end{proof}
+
+\begin{remark}[measured]
+On $405{,}114$ active times taken from $14{,}000$ pairs $z,z+1$ the jumps $-1,0,+1$ occurred with frequencies $25.15\%$, $49.95\%$, $24.90\%$ (uncertainty $\pm0.15$), and the correlation between consecutive jumps was $+0.001$. On $357{,}540$ waiting times the level never changed.
+\end{remark}
+
+By Theorem~\ref{thm:walk}, if $\sigma_1<\sigma_2<\cdots$ are the active times and $S_j$ is the level at the first common free time after $\sigma_j$, then $S_0=0,S_1,S_2,\dots$ is a random walk with independent steps $J$, for as long as active times occur. Such a walk is a simple symmetric walk observed at even times and halved.
+
+\subsection{The gap stays bounded}
+
+\begin{theorem}[hand proof]\label{thm:gap}
+For one orbit define $P_0=0$, $P_{t+1}=P_t/\sqrt2$ after an even step and $P_{t+1}=(3P_t+1)/\sqrt2$ after an odd step. Write $P^x_t$ and $P^y_t$ for the two orbits of a pair. At a common free time $t$ with level $k\ge0$,
+\[
+\frac{|c_t|}{3^{k}}\ \le\ |d|\,\frac{3^{m_x(t)}}{2^{t/2}}+P^x_t+\frac{P^y_t}{3^{k}},
+\]
+and the same holds for $k<0$ with the roles of $x$ and $y$ exchanged. Moreover $\sup_t\EE[(P^x_t)^4]<\infty$, with a bound that does not depend on the starting point.
+\end{theorem}
+
+\begin{proof}
+Divide \eqref{eq:gap} by $3^k$ and take moduli. By \eqref{eq:orbit}, $|A_x(t)|/2^{t/2}\le\sum_j3^{m-j}2^{(t_j-t)/2}$, and this sum satisfies the recursion of $P^x_t$: an even step multiplies every term by $2^{-1/2}$, and an odd step multiplies every term by $3\cdot2^{-1/2}$ and adds a new term~$2^{-1/2}$.
+
+For the moments, let $Q_n$ be the value of $P^x$ at the start of the $n$th round. A round with $a$ divisions takes $a$ steps and gives $Q_{n+1}=(3Q_n+1)/2^{a/2}$. By Theorem~\ref{thm:divisions}, $a$ is independent of $Q_n$, and
+\[ \EE\bigl[(3\cdot2^{-a/2})^4\bigr]=81\sum_{g\ge0}2^{-(g+1)}2^{-2(3+g)}=\frac{81}{112}<1 . \]
+By Minkowski's inequality $\|Q_{n+1}\|_4\le(81/112)^{1/4}\,\|Q_n\|_4+1$, so $\|Q_n\|_4$ is bounded. Inside a round $P^x$ is at most $(3Q_n+1)/\sqrt2$.
+\end{proof}
+
+The first term of the bound tends to $0$ almost surely, because $m_x(t)/t\to1/4$ and $3^{1/4}<2^{1/2}$. So at level $k$ the gap is of order $3^{|k|}$ at most, and at level $0$ it is bounded in mean. In a sample of $3{,}000$ pairs ($640{,}522$ steps) the inequality was never violated, $P$ averaged $2.3$, and at free times of level $0$ the gap never exceeded $3.6$ in modulus.
+
+\subsection{Merging is reachable from every state}
+
+\begin{theorem}[Lean-verified]\label{thm:reach}
+\leavevmode
+\begin{enumerate}[label=\textup{(\alph*)},beginpenalty=10000]
+\item For every $d\ne0$ there are an integer $K$ with $2^K\le2^7N(d)^{10}$, that is $K\le7+20\log_2|d|$, and a residue class modulo $\pi^K$ such that $z$ and $z+d$ merge synchronously for every $z$ in the class.
+\item Let $k\ge0$, $c\in\Zi$, and let $B$ satisfy $9^k\le2^B$ and $N(c)\le2^B$. Let a residue $r$ modulo $\pi^j$ be prescribed, with $j\le2$. Then there are $K\le162+10B+(k+3)(B+21)$ and a class modulo $\pi^K$, contained in the class of $r$ modulo $\pi^j$, such that for every $v$ in it the $D$-orbits of $v$ and of $3^kv+c$ coincide after some number of steps, at which point $v$ has made exactly $k$ more odd steps than $3^kv+c$.
+\end{enumerate}
+\end{theorem}
+
+Part (b) says that from every state of a pair, described by the level, the gap and up to two pending forced divisions, some continuation of the digits leads to merging, with a number of digits bounded in terms of the level and of the size of the gap. The Lean file also proves the variant with any number of prescribed digits, so the starting points that lead to merging are dense. The idea of the proof is to shorten the distance one round at a time.
+
+\begin{lemma}[reduction; hand proof]\label{lem:reduction}
+Let $d$ be odd and $3d+u(d)=\pi^{a}S(d)$ with $a=a(d)$. Let $x=\pi^{a}w$ with $w$ odd, and $u'=u(w)$. Then after $a+2$ steps of $T$ the orbits of $x$ and $x+d$ have made $a+1$ divisions each, and
+\[ T^{a+2}(x+d)-T^{a+2}(x)=\frac{S(d)-u'}{\pi}. \]
+\end{lemma}
+
+\begin{proof}
+Since $x$ is a multiple of $\pi^3$, $u(x+d)=u(d)$ and $T(x+d)=3x+3d+u(d)=\pi^{a}(3w+S(d))$. After $a$ divisions the orbit of $x+d$ is at $3w+S(d)$, which is even, and after one more at $(3w+S(d))/\pi$. Meanwhile $x$ reaches $w$ in $a$ divisions, then $3w+u'$, then $(3w+u')/\pi$.
+\end{proof}
+
+The new distance $R=(S(d)-u')/\pi$ satisfies $|R|\le(3|d|+1)/4+1/\sqrt2$, which is less than $|d|$ as soon as $N(d)\ge17$. If $S(d)$ is a unit, the choice $u'=S(d)$ gives $R=0$, that is, merging. If $d$ is even one takes $x$ even and the distance becomes $d/\pi$. The Lean proof shows that if $u'$ is the unit in the direction of the larger coordinate of $S(d)$ then the distance decreases for every odd $d$, down to~$0$. As $w$ varies, the point $(3w+u')/\pi$ takes every value of the form $\pi^2(3t-\pi u')$, and $3$ is invertible modulo powers of $\pi$, so the next reduction can always be arranged by a further condition on the digits of~$w$. This gives (a). For (b), when $k\ge1$ and $c$ is odd one takes $v$ odd with $u(v)=(-1)^{k-1}u(c)$; then $3^kv+c$ is a multiple of $\pi^3$, and three steps later the pair has level $k-1$ and gap $(c-3^{k-1}u(v))/\pi^3$. When $c$ is even one takes $v$ even. Repeating this brings the level to $0$, where (a) applies.
+
+\section{Density one}\label{sec:density}
+
+\begin{theorem}[Lean-verified]\label{thm:density}
+For every $d\neq0$, $f_k(d)\to1$ as $k\to\infty$. More precisely, for every $d$ and every integer $M\ge1$ there is $k_0$ such that for all $k\ge k_0$ at most $2^k/M$ of the classes modulo $\pi^k$ lie outside~$M_k(d)$.
+\end{theorem}
+
+By Lemma~\ref{lem:tau} the theorem says that $\tau<\infty$ almost surely: for almost every $z$, in the sense of Haar measure and hence of density of residue classes, the orbits of $z$ and $z+d$ merge synchronously.
+
+\subsection*{Idea of the proof}
+The verified proof does not use the returns of the level walk. It reads the digits of $z$ one at a time and follows the state of the pair: the level, the gap, the pending forced divisions and the two series $P^x,P^y$ of Theorem~\ref{thm:gap}. One constructs a function $W\ge0$ of the state whose conditional mean does not increase when one more digit is read, except at the \emph{good states}, those with level $0$ and $P^x+P^y<3\cdot10^6$. An abstract lemma then says: if $W$ does not increase in mean outside the good states, if $W$ is bounded on the good states, and if from every state with $W\le L$ merging is reached within a number of digits that depends only on $L$, then the unmerged proportion tends to~$0$. Indeed the probability that $W$ ever exceeds $L$ is at most $W_0/L$, where $W_0$ is the initial value, and while $W\le L$ every block of digits merges at least a fixed proportion of what is left. The third condition is Theorem~\ref{thm:reach}(b): where $W$ is bounded, the level and the gap are bounded.
+
+With $n=|k|$ the absolute value of the level and $\rho=0.98$, the function $W$ is the sum of three parts: a concave function $g(n)=n+3.4\cdot10^6-(17{,}000\,n+3.4\cdot10^6)\rho^n$; a weighted sum of $P^x$ and $P^y$ multiplied by $\rho^n$; and a cost $0.4\,\rho^n\theta$ for the waiting, where $\theta$ bounds the number of waiting steps still to come at a nonzero level. At active times the concavity of $g$ pays for the other terms, by Theorem~\ref{thm:walk}. At waiting times of nonzero level the term in $\theta$ decreases. At level $0$ the contraction of $P$ pays, as soon as $P^x+P^y\ge3\cdot10^6$.
+
+We also have a second proof, by hand, which combines Theorems~\ref{thm:walk}, \ref{thm:gap} and~\ref{thm:reach} with the recurrence of the level walk. It is longer and not formalized, and we do not include it.
+
+\section{The rate}\label{sec:rate}
+
+\begin{theorem}[lower bound; Lean-verified]\label{thm:lower}
+Let $d\ne0$, $k\ge0$ and $m=\lfloor(k+2)/3\rfloor$. Then
+\[ 1-f_k(d)\ \ge\ \binom{2m}{m}4^{-m}, \]
+and for $k\ge1$ the right-hand side is at least $1/(2\sqrt m)\ge0.86/\sqrt{k+2}$.
+\end{theorem}
+
+The formal proof is an induction over the tree of digits. The following proof by hand shows where the bound comes from.
+
+\begin{proof}[Hand proof]
+\emph{Step 1: no merging before an active time.} Until the first active time the two points make steps of the same type at every common free time, and the level stays~$0$. If both are even the gap $c$ becomes $c/\pi$. If both are odd it becomes $(3c+u_y-u_x)/\pi$, which is then divided twice more. In the first case the gap stays nonzero. In the second also, because $|u_y-u_x|\le2$ and $|3c|\ge3\sqrt2$ for an even nonzero~$c$.
+
+\emph{Step 2: merging forces a return of the level to $0$.} Suppose $z\in M_k(d)$. Then $\tau\le k$ by Lemma~\ref{lem:tau}. By Step~1 there is an active time before $\tau$; let $\sigma_J$ be the last one. From $\tau$ on the two points coincide, so the level is $0$ and there are no further active times. Let $\rho$ be the first common free time after $\sigma_J$. If $\rho\ge\tau$ the level at $\rho$ is $0$. If $\rho<\tau$ the level does not change between $\rho$ and $\tau$, by Theorem~\ref{thm:walk}(i). In both cases $S_J=0$.
+
+\emph{Step 3: active times are sparse.} After an active time the odd point is busy for two steps, so two active times are at least $3$ apart and $\sigma_J\ge3(J-1)$. With $\sigma_J<\tau\le k$ this gives $J\le(k+2)/3$, that is $J\le m$.
+
+\emph{Step 4: the walk.} Extend the walk $(S_j)$ by independent steps of the same law if the active times stop. By Steps 2 and 3, $z\in M_k(d)$ implies $S_J=0$ for some $1\le J\le m$. The walk $(S_j)$ is a simple symmetric walk observed at even times, and a simple symmetric walk avoids $0$ during its first $2m$ steps with probability $\binom{2m}{m}4^{-m}$, a classical fact. Hence $f_k(d)\le1-\binom{2m}{m}4^{-m}$. Finally $\binom{2m}{m}4^{-m}\ge1/(2\sqrt m)$ and $m\le(k+2)/3$.
+\end{proof}
+
+\begin{theorem}[upper bound; Lean-verified]\label{thm:upper}
+For every $d$ there is a constant $C_d$ such that $k\,(1-f_k(d))^2\le C_d$ for every~$k$. Thus $1-f_k(d)\le\sqrt{C_d}/\sqrt k$, and with Theorem~\ref{thm:lower} the order $1/\sqrt k$ is exact.
+\end{theorem}
+
+The proof refines the function $W$ of Section~\ref{sec:density} into a potential $V$ that decreases by one per digit, in mean, as long as $V<M^2$, for a parameter $M$ of order~$\sqrt k$. The constant $C_d$ that comes out of the proof is very large; it says nothing about the true size of $(1-f_k(d))\sqrt k$, which is the subject of the next statement and of Section~\ref{sec:constant}.
+
+Let $N$ be the number of active times. It is finite almost surely, by Theorem~\ref{thm:density}, since there are no active times after merging. Let $Z$ be the number of active times at which the level is~$0$, and $\EZ$ its mean. Let $h(j)=\binom{2j}{j}4^{-j}$, so that $h(j)\sqrt{\cpi j}\to1$ by Wallis' formula.
+
+\begin{proposition}[the constant; Lean-verified]\label{prop:constant}
+Let $d\ne0$.
+\begin{enumerate}[label=\textup{(\alph*)}]
+\item $1\le\EZ<\infty$.
+\item $\PP(N>j)/h(j)\to\EZ$ as $j\to\infty$. Equivalently $\sqrt{\cpi j}\;\PP(N>j)\to\EZ$.
+\item $\liminf_{k}\,k\,(1-f_k(d))^2\ \ge\ 6\,n\,h(n)^2\,(Z_m)^2$ for all $n\ge1$ and $m\ge0$, where $Z_m\le\EZ$ is the mean number of level-zero active times among the first $m$ steps. Letting $n,m\to\infty$, $\liminf_k(1-f_k(d))\sqrt k\ge\sqrt{6/\cpi}\;\EZ$.
+\item For all large $k$, $(1-f_k(d))\sqrt k\ge1.38$. For $d=1$ and all large $k$, $(1-f_k(1))\sqrt k\ge2.30$.
+\end{enumerate}
+\end{proposition}
+
+In Lean all quantities are rational: $h(j)$ appears in place of $1/\sqrt{\cpi j}$, and (b) reads ``for every $\varepsilon>0$, for all large $j$ and then all large $n$, the proportion of the $2^n$ choices of digits with more than $j$ active times among the first $n$ steps lies between $h(j)(Z_n-\varepsilon)$ and $h(j)(Z_n+\varepsilon)$''. Wallis' formula is used only to read (b) and (c) with $\cpi$; it is not formalized, and the two numbers in (d) do not depend on it.
+
+\subsection*{Idea of the proof}
+For (b) from below one proves, by induction on the tree of digits, an inequality of the form $h(j)Z_m\le(1+h(j)m)\bigl(\PP(N>j)+q\bigr)$, where $q$ is an unmerged proportion that tends to $0$ by Theorem~\ref{thm:upper}. For (a), at most $j$ active times fit in $j$ digits, so $h(j)Z_m\le2(1-f_j(d))$ for large $j$, and Theorem~\ref{thm:upper} with $h(j)\ge1/(2\sqrt j)$ bounds $Z_m$. For (b) from above, the sum of $\PP(N>i)$ over $i<j$ is at most $Z\,(h(0)+\dots+h(j-1))$, and $\PP(N>j)$ is non-increasing in~$j$. For (c), an active excursion lasts $6$ steps in mean by \eqref{eq:gf}, so more than $k/(6-\varepsilon)$ active excursions fit in $k$ steps only with exponentially small probability; hence $1-f_k(d)\ge\PP(\tau>k)\ge\PP(N>n)-o(k^{-1/2})$ with $n=k/(6-\varepsilon)$. For the value at $d=1$: whenever the pair returns to level $0$ with a gap equal to a unit, the future has the law of a fresh pair at distance~$1$, by Theorem~\ref{thm:digits}(iv). So $\EE_1[Z]\ge1/(1-p)$, where $p$ is the probability of such a return, and the kernel counts $p\ge26{,}288/65{,}536$ within $16$ digits. This gives $\EE_1[Z]\ge1.669$ and $\sqrt{6/\cpi}\cdot1.669>2.30$.
+
+By simulation $\EE_1[Z]=2.69\pm0.01$, so the verified bound $1.669$ is far from sharp.
+
+\section{The constant}\label{sec:constant}
+
+\subsection{Where the number \texorpdfstring{$8$}{8} comes from}
+The bound of Theorem~\ref{thm:lower} is asymptotically $0.98/\sqrt k$, about $4.4$ times smaller than the measured value of $1-f_k(1)$, for two reasons. First, a return of the level to $0$ is not enough for merging: the gap must vanish too, and before merging the pair visits level $0$ at $\EZ$ active times on average, not once. Proposition~\ref{prop:constant}(b) accounts for this exactly. Second, two active times are not $3$ steps apart. An active excursion lasts $6$ steps on average, and after it the two points may be free together with the same parity once or several times before the next active time. By Theorem~\ref{thm:walk}(i) each waiting time costs $1$ or $3$ steps, $2$ on average.
+
+If the two orbits were independent, the gap at a common free time would be odd with probability $1/2$, there would be one waiting time per active time on average, and consecutive active times would be $6+2=8$ steps apart. The $n$th active time would then occur near time $8n$, and Proposition~\ref{prop:constant}(b) would give
+\[ \PP(\tau>t)\approx\PP(N>t/8)\approx\frac{\EZ}{\sqrt{\cpi t/8}}=\sqrt{\frac8\cpi}\,\frac{\EZ}{\sqrt t}. \]
+The orbits are not independent, and near level $0$ the gap is far from equidistributed: at level $0$ it is odd at $96\%$ of the common free times. But a long excursion of the level walk spends almost all its time far from~$0$, and there the measurements agree with the value $8$ to four digits (Section~\ref{sec:evidence}).
+
+\begin{conjecture}[the constant]\label{conj:B}
+For every $d\neq0$,
+\[ \lim_{k\to\infty}\,(1-f_k(d))\sqrt k=\sqrt{\frac8\cpi}\;\EZ . \]
+\end{conjecture}
+
+For $d=1$ the simulated value $\EE_1[Z]=2.69$ gives the constant $1.596\times2.69=4.29$. What is proved is that the $\liminf$ is at least $\sqrt{6/\cpi}\,\EZ$ and that the $\limsup$ is finite (Proposition~\ref{prop:constant} and Theorem~\ref{thm:upper}). The existence of the limit is open.
+
+\subsection{Reduction to the spacing of active times}
+Let $\sigma_1<\sigma_2<\dots<\sigma_N$ be the active times and let $E_j$ be the length of the active excursion that starts at $\sigma_j$. By Theorem~\ref{thm:walk}(ii), given the digits read before $\sigma_j$, the variable $E_j$ has the law~\eqref{eq:gf}.
+
+\begin{lemma}[hand proof]\label{lem:last}
+Almost surely $N\ge1$ and $\sigma_N<\tau\le\sigma_N+E_N$.
+\end{lemma}
+
+\begin{proof}
+At an active time the two points have different parity, so they have not merged yet; hence $\tau>\sigma_j$ for every $j\le N$. Let $\rho$ be a common free time such that neither $\rho$ nor any later time is active. From $\rho$ on the two points make steps of the same type, so the level is constant. If $\tau>\rho$ and $\tau<\infty$, this constant is $0$ and the gap at $\rho$ is even and nonzero; but at level $0$ the gap evolves as in Step~1 of the proof of Theorem~\ref{thm:lower}, and an even nonzero gap never becomes~$0$. So either $\tau\le\rho$ or $\tau=\infty$. Now $\tau<\infty$ almost surely by Theorem~\ref{thm:density}. If there were no active time, $\rho=0$ would give $\tau=0$, which is false because $d\ne0$; hence $N\ge1$. Taking $\rho=\sigma_N+E_N$ gives $\tau\le\sigma_N+E_N$.
+\end{proof}
+
+\begin{hypothesis}[spacing of active times]\label{hyp:H1}
+For every $\varepsilon>0$,
+\[ \PP\Bigl(\max_{1\le j\le\min(N,n)}|\sigma_j-8j|>\varepsilon n\Bigr)=o\bigl(n^{-1/2}\bigr)\qquad(n\to\infty). \]
+\end{hypothesis}
+
+The hypothesis says that the $j$th active time is close to $8j$, uniformly in $j$ up to $n$, outside an event that is negligible compared with $\PP(N>n)\asymp n^{-1/2}$.
+
+\begin{proposition}[hand proof]\label{prop:conditional}
+If Hypothesis~\ref{hyp:H1} holds for $d$, then
+\[ \lim_{t\to\infty}\sqrt t\;\PP(\tau>t)=\sqrt{\frac8\cpi}\;\EZ, \]
+and Conjecture~\ref{conj:B} holds for~$d$.
+\end{proposition}
+
+\begin{proof}
+By Lemma~\ref{lem:tau} the two statements are equivalent. Put $p(n)=\PP(N>n)$, so that $\sqrt{\cpi n}\,p(n)\to\EZ$ by Proposition~\ref{prop:constant}(b). Fix $\varepsilon\in(0,1)$ and let $G_n$ be the complement of the event in Hypothesis~\ref{hyp:H1}.
+
+\emph{Lower bound.} On $\{N>n\}\cap G_n$ we have $\tau>\sigma_N>\sigma_n\ge(8-\varepsilon)n$, by Lemma~\ref{lem:last}. Hence
+\[ \PP\bigl(\tau>(8-\varepsilon)n\bigr)\ge p(n)-\PP(G_n^c)=p(n)-o(n^{-1/2}). \]
+Given $t$, take $n=\lceil t/(8-\varepsilon)\rceil$. Then $\PP(\tau>t)\ge p(n)-o(n^{-1/2})$ and $t/n\to8-\varepsilon$, so $\liminf_t\sqrt t\,\PP(\tau>t)\ge\sqrt{(8-\varepsilon)/\cpi}\;\EZ$.
+
+\emph{Upper bound.} Let $t\ge(8+2\varepsilon)n$ and suppose $\tau>t$ and $N\le n$. On $G_n$ we have $\sigma_N\le8N+\varepsilon n\le(8+\varepsilon)n$, and by Lemma~\ref{lem:last} $\sigma_N+E_N\ge\tau>t$, so $E_N>\varepsilon n$. Therefore
+\[ \{\tau>t\}\subset\{N>n\}\cup G_n^c\cup\bigcup_{j=1}^{n}\{N\ge j,\ E_j>\varepsilon n\}. \]
+Each of the $n$ events in the union has probability at most $\PP(E>\varepsilon n)$, which is exponentially small in $n$ by \eqref{eq:gf}. Hence $\PP(\tau>t)\le p(n)+o(n^{-1/2})$. With $n=\lfloor t/(8+2\varepsilon)\rfloor$ this gives $\limsup_t\sqrt t\,\PP(\tau>t)\le\sqrt{(8+2\varepsilon)/\cpi}\;\EZ$.
+
+Letting $\varepsilon\to0$ in both bounds proves the claim.
+\end{proof}
+
+\subsection{The parity of the gap}
+Hypothesis~\ref{hyp:H1} contains a statement about means and a statement about concentration. The statement about means can be isolated. For a level $k$ and a horizon $n$ let $F_n(k)$ be the expected number of common free times $t\le n$ at level $k$, and $O_n(k)$ the expected number of those that are active. Put
+\[ b_n(k)=\frac{O_n(k)}{F_n(k)}-\frac12 . \]
+
+\begin{hypothesis}[parity of the gap at high levels]\label{hyp:H2}
+$\displaystyle\lim_{|k|\to\infty}\ \limsup_{n\to\infty}\,|b_n(k)|=0$.
+\end{hypothesis}
+
+If a proportion $p$ of the common free times at level $k$ is active, there are $(1-p)/p$ waiting times per active time, and the mean distance between consecutive active times at that level is $6+2(1-p)/p$. This equals $8$ exactly when $p=1/2$. Hypothesis~\ref{hyp:H2} is thus the statement that the blocks have mean length $8$ far from level~$0$. We have not proved that Hypothesis~\ref{hyp:H2} implies Hypothesis~\ref{hyp:H1}. One would need two more things. The first is a concentration statement for the block lengths with error probability $o(n^{-1/2})$, which requires control of the dependence between successive blocks and not only of their means; this is open. The second is a bound on the time spent near level~$0$, where the blocks are shorter. It should follow from Theorem~\ref{thm:walk}, since a walk of this kind makes about $\sqrt n$ of its first $n$ steps in any bounded set, but we have not written it out.
+
+\begin{remark}[collision form]\label{rem:collision}
+Draw a pair $(z,t)$ at random among the pairs for which $t\le n$ is a common free time at level $k$, with probability proportional to Haar measure in $z$ and counting measure in $t$, and let $(z',t')$ be an independent copy. The two gaps are congruent modulo $\pi$ with probability
+\[ \Bigl(\tfrac12+b_n(k)\Bigr)^2+\Bigl(\tfrac12-b_n(k)\Bigr)^2=\tfrac12+2\,b_n(k)^2 . \]
+So Hypothesis~\ref{hyp:H2} is equivalent to the statement that the collision probability of the parity of the gap tends to $1/2$. This is a reformulation and not a step towards a proof. It may be the more convenient form for a second-moment argument, because by \eqref{eq:gap} the gap is an explicit function of the two itineraries.
+\end{remark}
+
+\subsection{What is proved about the waiting}
+The next lemma describes completely what happens during a wait. What is missing is the law of the gap at the end of an active excursion.
+
+\begin{lemma}[waiting lemma; Lean-verified]\label{lem:waiting}
+Let $t$ be a waiting time at level $k\ge0$ with gap $c$, and suppose both points are odd at time~$t$. Put $w=\vp(c)\ge1$ and $u=u(x_t)$. Then $t+3$ is a common free time at level $k$, with gap
+\[ c''=\frac{3c+u(y_t)-3^{k}u}{\pi^3}. \]
+Moreover:
+\begin{enumerate}[label=\textup{(\roman*)}]
+\item if $w\ge4$ then $c''$ is even;
+\item if $w=3$ then $c''$ is odd;
+\item if $w=1$ or $w=2$, the parity of $c''$ depends only on $u$, and $c''$ is odd for exactly two of the four units. Given the digits read before time $t$ and given that the points are odd, the four units are equally likely, so $c''$ is odd with probability~$1/2$.
+\end{enumerate}
+\end{lemma}
+
+For $w\ge3$ the reason is short. Then $y_t=3^kx_t+c\equiv3^kx_t\equiv(-1)^kx_t\pmod{\pi^3}$, so $u(y_t)=(-1)^ku$. Writing $3^k=(-1)^k+4Q$ we get $u(y_t)-3^ku=-4Qu=\pi^4Qu$ and $c''=3c/\pi^3+\pi Qu$, whose parity is that of $c/\pi^3$. When both points are even at a waiting time the gap becomes $c/\pi$. So during a wait the valuation $w$ of the gap decreases by $1$ at an even step, which ends the wait when $w=1$. At an odd step the wait ends if $w=3$, ends with probability $1/2$ if $w\le2$, and continues if $w\ge4$. The lemma is stated for the point $x$ with fewer multiplications; for negative levels the roles are exchanged.
+
+\subsection{Numerical evidence}\label{sec:evidence}
+Nothing in this subsection is proved. Table~\ref{tab:parity} comes from $600{,}000$ pairs $z,z+1$, each followed until merging or for $8{,}192$ steps, which gives $55.8$ million active times and $109.4$ million common free times. The simulator works with the state (point, level, gap) and draws the digits when they are needed; it reproduces the exact values of Table~\ref{tab:fk} at $k=12,16,20,24$ within the statistical error, and gives $\sqrt t\;\PP(\tau>t)=4.26\pm0.02$ at $t=4{,}096$.
+
+\begin{table}[ht]
+\caption{Measured, $d=1$. By absolute value of the level: the proportion $p$ of common free times with odd gap (statistical error about $0.0002$); the block length $6+2(1-p)/p$ that it implies; and the total-variation distance between the law of the gap modulo $\pi^4$ at active times and the uniform law on the $8$ odd classes.}\label{tab:parity}
+\small
+\begin{tabular}{@{}rlll@{}}
+\toprule
+$|k|$ & $p$ & $6+2(1-p)/p$ & distance from uniform\\
+\midrule
+0 & 0.9630 & 6.08 & 0.504\\
+1 & 0.5074 & 7.94 & 0.121\\
+2 & 0.5439 & 7.68 & 0.087\\
+3 & 0.5109 & 7.91 & 0.042\\
+4 & 0.5035 & 7.97 & 0.012\\
+5 & 0.5008 & 7.99 & 0.003\\
+6 & 0.5010 & 7.99 & 0.001\\
+7 & 0.5002 & 8.00 & 0.001\\
+8--30 & $0.49997\pm0.00006$ & 8.00 & below the noise\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Measured directly, the distance between consecutive active times at levels $|k|\ge16$ is $7.9996\pm0.0007$ steps for $d=1$, where the uncertainty treats the blocks as independent, and between $7.999$ and $8.003$ for the four other distances of Table~\ref{tab:constants}. We saw no dependence on the level beyond $|k|=8$, nor on its divisibility by~$2$.
+
+Table~\ref{tab:constants} compares the constant predicted by Conjecture~\ref{conj:B} with the measured one for five distances. It uses $40{,}000$ pairs for $d=1$, followed for up to $2^{20}$ steps, and $20{,}000$ pairs for each of the others, followed for up to $2^{18}$ steps.
+
+\begin{table}[ht]
+\caption{Measured. The mean $\EZ$, the predicted constant $\sqrt{8/\cpi}\,\EZ$, and the measured value of $(1-f_k(d))\sqrt k$ at two values of~$k$.}\label{tab:constants}
+\small
+\begin{tabular}{@{}lllll@{}}
+\toprule
+$d$ & $\EZ$ & predicted & $k=4{,}098$ & $k=65{,}538$\\
+\midrule
+$1$ & $2.69\pm0.01$ & 4.29 & $4.17\pm0.08$ & $4.16\pm0.16$\\
+$1+i$ & $2.75\pm0.02$ & 4.39 & $4.54\pm0.12$ & $4.53\pm0.24$\\
+$3$ & $3.36\pm0.02$ & 5.36 & $5.37\pm0.13$ & $5.09\pm0.25$\\
+$5+2i$ & $3.76\pm0.02$ & 6.00 & $5.70\pm0.13$ & $6.05\pm0.28$\\
+$1000+777i$ & $5.63\pm0.02$ & 8.99 & $9.07\pm0.16$ & $9.02\pm0.33$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Two approaches that do not work as they stand}
+We record two attempts, because they show where the difficulty lies.
+
+\begin{remark}[an exact identity; hand proof and measurements]
+Put $W^x_t=A_x(t)/\pi^t$ and $W^y_t=(3^{m_y(t)}d+A_y(t))/\pi^t$, with the notation of \eqref{eq:orbit}. These are complex numbers, not integers, of bounded fourth moment by Theorem~\ref{thm:gap}, which evolve by $W\mapsto W/\pi$ at an even step and $W\mapsto(3W+u)/\pi$ at an odd step, starting from $W^x_0=0$ and $W^y_0=d$. Equation \eqref{eq:gap} reads
+\[ c_t=W^y_t-3^{k}\,W^x_t . \]
+The parity of the gap is thus a question about the joint law of two sums of the kind that Tao \cite{Tao22} studies for one orbit. For a single orbit the Fourier transform of the stationary law of $W$ at the frequencies $3^k/\pi$ decays fast in $k$: we computed the moduli $0.338$, $0.034$, $0.0069$, $0.0006$, $0.0002$ for $k=0,\dots,4$, from one million sampled schedules. For the pair we tested whether the integer parts of $W^y$ and $3^kW^x$ are independent given their common fractional part. On $5.7$ million pairs this accounts for the bias of the parity at level $1$, for half of it at level~$2$, and for almost none of it from level $3$ on. The rest is correlation between the two orbits. It enters at the steps where both points are odd, where the units are tied by $u(y)\equiv(-1)^ku(x)+c\pmod{\pi^3}$.
+\end{remark}
+
+\begin{remark}[conditioning on the schedules; measured]
+Tao's argument for one orbit conditions on part of the randomness in such a way that what remains is a product of independent factors. For a pair one can condition on the step types of both orbits and ask how much freedom is left in the units of one of them. By exact enumeration on $480$ states of the pair, for up to $60$ steps, the number of unit sequences compatible with both schedules grows like $2^{0.057L}$ over $L$ steps, against $2^{0.5L}$ for a single orbit, and over long windows each unit is determined by the others. A Riesz-product argument therefore has no product to work with. We do not know a theorem in the literature that gives Hypothesis~\ref{hyp:H2}.
+\end{remark}
+
+\section{Further results}\label{sec:further}
+
+\subsection{Axes and diagonals}
+
+\begin{proposition}[hand proof]\label{prop:axes}
+Let $\mathcal A$ be the set of Gaussian integers on the two axes and the two diagonals, that is, the numbers $n$, $ni$, $n(1+i)$, $n(1-i)$ with $n\in\mathbb Z$. Then $T(\mathcal A)\subset\mathcal A$ and $T(\Zi\setminus\mathcal A)\subset\Zi\setminus\mathcal A$. In particular an orbit that starts outside $\mathcal A$ never reaches the cycle of~$1$.
+\end{proposition}
+
+\begin{proof}
+Multiplication by $\pi$ maps $\mathcal A$ onto the even elements of $\mathcal A$, because $\pi n=n(1+i)$, $\pi\,n(1+i)=2ni$, and similarly for the other two lines. So for even $z$ we have $z\in\mathcal A$ if and only if $z/\pi\in\mathcal A$. The odd elements of $\mathcal A$ are $n$ and $ni$ with $n$ odd, and $u(n)=\pm1$, $u(ni)=\pm i$, so $3z+u(z)$ stays on the same axis. Conversely let $z=a+bi$ be odd and outside $\mathcal A$. By Theorem~\ref{thm:symmetry} we may assume that $a$ is odd; then $b$ is even and nonzero, and $3z+u(z)=(3a\pm1)+3bi$. This number is not on an axis, and it is not on a diagonal because $3a\pm1$ is not divisible by $3$ while $3b$ is.
+\end{proof}
+
+On $\mathcal A$ the map is a map on the integers: an even $n$ becomes $n/2$ in two steps, up to a unit, and an odd $n$ becomes $3n+1$ if $n\equiv1\pmod4$ and $3n-1$ if $n\equiv3\pmod4$. Every point of $\mathcal A$ with coordinates up to $800$ in absolute value ($6{,}400$ points) ends in the cycle of $1$ or in its image under multiplication by~$i$. That this holds for all of $\mathcal A$ is a problem of Collatz type on the integers, which we do not address.
+
+\subsection{The threshold for the multiplier}
+
+\begin{proposition}[hand proof]\label{prop:threshold}
+Let $m\in\Zi$ be odd and not a unit, let $c\in\Zi$, and consider the map that sends an even $z$ to $z/\pi$ and an odd $z$ to $mz+c\,u(z)$. Let $v=\vp(m+c)$.
+\begin{enumerate}[label=\textup{(\alph*)}]
+\item If $v\le2$, every round has exactly $v$ divisions and sends an odd $z$ to a point of modulus at least $(|m||z|-|c|)/2$. Every orbit through an odd point of modulus greater than $|c|/(|m|-2)$ tends to infinity.
+\item If $v\ge3$, every round has $3+G$ divisions, where $G$ takes the value $g$ on a set of density $2^{-(g+1)}$ among the odd numbers, and the values of $G$ in successive rounds are independent in the sense of Theorem~\ref{thm:divisions}. A round has $4$ divisions on average and multiplies the modulus by $|m|/4$ in geometric mean.
+\item In case \textup{(b)} let $z_n$ be the odd point after $n$ rounds. If $|m|<4$, then for every $\rho\in(|m|/4,1)$ the lower density of the odd $z$ with $|z_n|\le\rho^n|z|$ tends to $1$ as $n\to\infty$. If $|m|>4$, then for every $\rho\in(1,|m|/4)$ the lower density of the odd $z$ with $|z_n|\ge\rho^n|z|$ tends to~$1$.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+Write $z=u+\pi^3w$ with $u=u(z)$. Then $mz+cu=(m+c)u+m\pi^3w$. If $v\le2$ the first term has valuation exactly $v$ and the second at least $3$, which gives (a) together with $|mz+cu|\ge|m||z|-|c|$ and $2^{v/2}\le2$; note $|m|\ge\sqrt5>2$. If $v\ge3$ put $\kappa=(m+c)/\pi^3$; then $mz+cu=\pi^3(mw+\kappa u)$, and $mw+\kappa u$ is uniformly distributed modulo powers of $\pi$ when $w$ is, because $m$ is odd. This gives (b) as in Theorem~\ref{thm:divisions}. For (c), after $n$ rounds with $a_1,\dots,a_n$ divisions, $z_n=m^nz/\pi^{a_1+\dots+a_n}+R_n$, where $|R_n|$ is bounded by a constant that depends only on $n$. By the law of large numbers applied to the independent $a_j$, the factor $|m|^n/2^{(a_1+\dots+a_n)/2}$ lies below $\rho_1^n$ for any fixed $\rho_1>|m|/4$ on a set of density tending to $1$, and the bounded term $R_n$ does not affect the lower density.
+\end{proof}
+
+The threshold is therefore $|m|=4$, provided the added term satisfies $v\ge3$. Up to units and conjugation the odd multipliers of modulus less than $4$ are $2+i$, $3$ and $3+2i$, of norms $5$, $9$ and $13$; among the integers only $3$ remains. The proposition concerns almost all points and a fixed number of rounds. It does not say that any single orbit converges or diverges; see \cite{KL} for what is known about the $5x+1$ map on the integers. Table~\ref{tab:variants} compares the prediction with measurements.
+
+\begin{table}[ht]
+\caption{Variants $mz+c\,u(z)$. The valuation $v=\vp(m+c)$, the measured mean number of divisions per round, the factor per round predicted by Proposition~\ref{prop:threshold} ($|m|/4$ if $v\ge3$, $|m|/2^{v/2}$ otherwise), and the share of starting points whose orbit ends in a cycle (measured; an orbit counts as escaped when its modulus exceeds $10^{40}$). Rules with a Gaussian multiplier were run from the $624$ points with coordinates in $[-12,12]$, the others from a grid of $3{,}364$ points.}\label{tab:variants}
+\small
+\begin{tabular}{@{}lllll@{}}
+\toprule
+rule & $v$ & divisions per round & predicted factor & ends in a cycle\\
+\midrule
+$3z+u$ & 4 & 4.03 & 0.75 & 100\%\\
+$3z+5u$ & 6 & 3.99 & 0.75 & 100\%\\
+$3z-3u$ & $\infty$ & 4.00 & 0.75 & 100\%\\
+$3z+9u$ & 4 & 4.04 & 0.75 & 100\%\\
+$(2+i)z+iu$ & 3 & 4.00 & 0.56 & 100\%\\
+$(3+2i)z-u$ & 3 & 4.00 & 0.90 & 100\%\\
+$(4+i)z-iu$ & 4 & 4.01 & 1.03 & 95.5\%\\
+$5z-u$ & 4 & 4.03 & 1.25 & 10.0\%\\
+$5z+3u$ & 6 & 3.99 & 1.25 & 19.4\%\\
+$(5+2i)z+u$ & 3 & 3.99 & 1.35 & 0\%\\
+$7z+u$ & 6 & 3.99 & 1.75 & 1.7\%\\
+$3z+3u$ & 2 & 2.00 & 1.50 & 0.1\%\\
+$3z-u$ & 2 & 2.00 & 1.50 & 0.1\%\\
+$3z+iu$ & 1 & 1.00 & 2.12 & 0\%\\
+$3z+2u$ & 0 & 0 & 3.00 & 0\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{One orbit modulo powers of \texorpdfstring{$3$}{3}}
+Tao's theorem \cite{Tao22} rests on the fine mixing of the Syracuse random variables modulo powers of~$3$. The same objects exist here.
+
+\begin{proposition}[hand proof]\label{prop:syracuse}
+Let $z$ be a random odd point and let $S^n(z)$ be the odd point after $n$ rounds. Modulo $3^n$, $S^n(z)$ has the same law as
+\[ X_n=\sum_{j=1}^{n}3^{j-1}\,u_j\,\pi^{-(a_1+\dots+a_j)}\pmod{3^n}, \]
+where $a_j=3+G_j$, the $G_j$ are independent with $\PP(G_j=g)=2^{-(g+1)}$, and the $u_j$ are units, independent of each other and of the $a_j$, each uniform on $\{1,i,-1,-i\}$.
+\end{proposition}
+
+\begin{proof}
+Iterating $S(z)=(3z+u(z))/\pi^{a(z)}$ gives $S^n(z)\equiv\sum_j3^{n-j}u_j\pi^{-(a_j+\dots+a_n)}\pmod{3^n}$, with $u_j$ and $a_j$ the unit and the number of divisions of the $j$th round. By the proof of Theorem~\ref{thm:divisions} the pairs $(u_j,a_j)$ are independent with the stated laws. Reversing the order of the rounds gives~$X_n$.
+\end{proof}
+
+\begin{claim}[proposed; not independently reviewed]\label{claim:fourier}
+For every $A>0$ there is a constant $C_A$ such that for every $n\ge1$ and every $\xi\in\Zi$ not divisible by~$3$,
+\[ \Bigl|\EE\exp\bigl(2\cpi i\,\mathrm{Re}(\xi X_n)/3^n\bigr)\Bigr|\le C_A\,n^{-A}. \]
+\end{claim}
+
+This is the analogue of the estimate proved in Section~7 of \cite{Tao22}. We adapted that proof and checked by hand the three places where our setting differs: averaging over the unit multiplies each factor of the Riesz product by $\tfrac12(\cos2\cpi\theta_1+\cos2\cpi\theta_2)$; the identity $1=3-2$ is used in the form $1=3-(1-i)\pi$; and in the renewal argument the pair (number of rounds, number of divisions) advances by $(2,8)$ on average, so the triangles of Tao's argument have slope $\log3/\log\sqrt2$ against a renewal slope of~$4$. We did not rewrite the rest of that proof line by line, and nobody else has reviewed the adaptation, so we state it as a claim. It concerns one orbit and gives nothing for Hypothesis~\ref{hyp:H2}.
+
+\section{Cycles}\label{sec:cycles}
+
+\begin{conjecture}\label{conj:cycles}
+Every orbit of $T$ ends in one of twelve cycles.
+\end{conjecture}
+
+This is the analogue of the Collatz conjecture for $T$ and is independent of the results on merging. All $501{,}000$ odd starting points with coordinates in $[-500,500]$ end in one of the following cycles (shares of the starting points in brackets):
+\begin{itemize}[leftmargin=2em]
+\item one cycle of length $32$ through $1+2i$, with $8$ odd points, invariant under multiplication by $i$ ($92.89\%$);
+\item one cycle of length $32$ through $2+5i$, with $8$ odd points, invariant under multiplication by $i$ ($5.08\%$);
+\item eight cycles of length $21$, with $5$ odd points each, which are the images of the cycle through $6+19i$ under multiplication by units and conjugation ($1.82\%$ in all);
+\item the cycle of $1$ displayed in Section~\ref{sec:map} and its image under multiplication by $i$, of length $10$ with $2$ odd points each ($0.20\%$ in all).
+\end{itemize}
+The number of cycles and their lengths were recomputed for this paper from the $29{,}040$ odd starting points with coordinates in $[-120,120]$. By Proposition~\ref{prop:axes} the last two cycles attract only points of the axes and diagonals.
+
+\section{The formalization}\label{sec:lean}
+
+The results labelled ``Lean-verified'' are formalized in Lean~4 \cite{Lean4}, version 4.33.0, without Mathlib or any other library. Each file is self-contained and is checked by the single command \texttt{lean} followed by the file name. On 30 December 2026 we compiled all eight files again; the longest check, that of \texttt{proposition14.lean}, takes a few minutes. Lean reported no error, no file contains \texttt{sorry}, and for every theorem named in Table~\ref{tab:names} the command \texttt{\#print axioms} lists exactly \texttt{propext}, \texttt{Classical.choice} and \texttt{Quot.sound}.
+
+The numbers in the names of files and theorems, such as \texttt{theorem10}, are those of the working notes and not those of this paper; Tables~\ref{tab:names} and~\ref{tab:files} give the correspondence. Version~1 of the deposit contained the same Lean files with identifiers and comments in Italian. In this version the names and the comments are in English. The proofs are the same, and the renamed files were checked again by Lean.
+
+\subsection{The definitions}
+A reader who wants to rely on the formal results has to check that the definitions say what Sections~\ref{sec:map} and~\ref{sec:merging} say. Here they are as they stand in \texttt{proposition14.lean}, without comments and attributes and with some lines broken.
+
+\begin{lean}
+structure G where
+  re : Int
+  im : Int
+
+def p : G := ⟨1,1⟩
+def Even (z : G) : Prop := (z.re + z.im) % 2 = 0
+def halve (z : G) : G := ⟨(z.re+z.im)/2, (z.im-z.re)/2⟩
+def u (z : G) : G :=
+  let s : Int := if (z.re+z.im) % 4 = 1 then 1 else -1
+  if z.re % 2 = 1 then ⟨s,0⟩ else ⟨0,s⟩
+def T (z : G) : G := if Even z then halve z else 3*z + u z
+
+def Tn : Nat → G → G
+  | 0, z => z
+  | n+1, z => Tn n (T z)
+def dv : Nat → G → Nat
+  | 0, _ => 0
+  | n+1, z => (if Even z then 1 else 0) + dv n (T z)
+def need : Nat → G → Nat
+  | 0, _ => 0
+  | n+1, z => if Even z then 1 + need n (T z) else max 3 (need n (T z))
+
+def Decided (d : G) (k : Nat) (z : G) : Prop :=
+  ∃ n, Tn n z = Tn n (z+d) ∧ dv n z = dv n (z+d)
+    ∧ need n z ≤ k ∧ need n (z+d) ≤ k
+
+def digitsFrom : Nat → Nat → G → List G
+  | 0, _, z => [z]
+  | n+1, t, z => digitsFrom n (t+1) z ++ digitsFrom n (t+1) (z + p^t)
+def classes (k : Nat) : List G := digitsFrom k 0 0
+noncomputable def decided (d : G) (k : Nat) : Nat :=
+  ((classes k).filter (fun r => decide (Decided d k r))).length
+\end{lean}
+
+The type \texttt{G} is $\Zi$ with the two coordinates as fields; addition and multiplication are defined on the coordinates and the file proves that they form a commutative ring. On \texttt{Int} the operator \texttt{\%} is the Euclidean remainder, which is non-negative, so \texttt{z.re \% 2 = 1} means that the real part is odd also when it is negative. The point \texttt{p} is $\pi$, \texttt{Even z} says that $\pi$ divides $z$, and \texttt{halve z} is $z/\pi=\bigl((a+b)+(b-a)i\bigr)/2$ for $z=a+bi$ divisible by~$\pi$. The function \texttt{u} is the explicit formula of Lemma~\ref{lem:unit}, and \texttt{T} is the map of Definition~\ref{def:T}.
+
+The functions \texttt{Tn}, \texttt{dv} and \texttt{need} give the $n$-th iterate, the number of divisions among the first $n$ steps and the digit need of the first $n$ steps (Definition~\ref{def:need}). \texttt{Decided d k z} says that $z\in M_k(d)$: the orbits of $z$ and $z+d$ coincide after some number $n$ of steps with the same number of divisions, and both need at most $k$ digits up to that point. The list \texttt{classes k} consists of the $2^k$ sums $b_0+b_1\pi+\dots+b_{k-1}\pi^{k-1}$ with digits $0$ and~$1$; the theorem \texttt{classes\_ok} states that it has length $2^k$, that every $z$ is congruent modulo $\pi^k$ to one of its elements, and that its elements are pairwise incongruent. Hence
+\[ f_k(d)=\frac{\texttt{decided d k}}{2^k}. \]
+
+\subsection{The statements}
+The main statements read as follows; the proofs are omitted.
+
+\begin{lean}
+theorem theorem7a (d : G) (hd : d ≠ 0) :
+    ∃ (K : Nat) (r : G), 2^K ≤ 2^7*(nn d)^10 ∧
+      ∀ t : G, ∃ n, Tn n (r + p^K*t) = Tn n (r + p^K*t + d) ∧
+        dv n (r + p^K*t) = dv n (r + p^K*t + d)
+
+theorem theorem10_paper (d : G) (M : Nat) (hM : 1 ≤ M) :
+    ∃ k0, ∀ k, k0 ≤ k → decided d k ≤ 2^k ∧ M*(2^k - decided d k) ≤ 2^k
+
+theorem theorem11 (d : G) (hd : d ≠ 0) (k : Nat) :
+    2^k * bin (2*((k+2)/3)) ((k+2)/3) ≤ 4^((k+2)/3) * (2^k - decided d k)
+
+theorem theorem12 (d : G) :
+    ∃ C : Nat, ∀ k, k*((2^k - decided d k)*(2^k - decided d k)) ≤ C*(2^k*2^k)
+
+theorem prop14_138 (d : G) (hd : d ≠ 0) : ∃ k0, ∀ k, k0 ≤ k →
+    19044*(2^k*2^k) ≤ 10000*(k*((2^k - decided d k)*(2^k - decided d k)))
+
+theorem prop14_230 : ∃ k0, ∀ k, k0 ≤ k →
+    52900*(2^k*2^k) ≤ 10000*(k*((2^k - decided 1 k)*(2^k - decided 1 k)))
+\end{lean}
+
+\begin{table}[ht]
+\caption{Results of the paper and the corresponding Lean theorems, all in the namespace \texttt{G}.}\label{tab:names}
+\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+result & Lean theorems\\
+\midrule
+Lemma~\ref{lem:locality} & \texttt{decided\_class}\\
+Theorem~\ref{thm:reach}(a), (b) & \texttt{theorem7a}, \texttt{theorem7b}; dense variant \texttt{theorem7b\_dense}\\
+Theorem~\ref{thm:density} & \texttt{theorem10}, \texttt{theorem10\_paper}\\
+Theorem~\ref{thm:lower} & \texttt{theorem11}, \texttt{theorem11\_sqrt}\\
+Theorem~\ref{thm:upper} & \texttt{theorem12}\\
+Proposition~\ref{prop:constant}(a), (b), (c) & \texttt{prop14\_a}, \texttt{prop14\_b}, \texttt{prop14\_c}\\
+Proposition~\ref{prop:constant}(d) & \texttt{prop14\_138}, \texttt{prop14\_230}\\
+Lemma~\ref{lem:waiting}, formula for $c''$ & \texttt{waiting0}, \texttt{waiting\_bridge}, \texttt{fair\_coin\_time}\\
+Lemma~\ref{lem:waiting}(i), (ii) & \texttt{waiting1}, \texttt{waiting2}\\
+Lemma~\ref{lem:waiting}(iii) & \texttt{waiting3\_unit}, \texttt{waiting3\_count},\\
+ & \texttt{unit\_uniform}, \texttt{fair\_coin}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Here \texttt{nn d} is the norm $N(d)$ as a natural number and \texttt{bin n k} is the binomial coefficient, defined by Pascal's rule. Subtraction of natural numbers is truncated in Lean, which is harmless because \texttt{decided d k} counts the elements of a sublist of a list of length~$2^k$. In ordinary notation, with $m=\lfloor(k+2)/3\rfloor$, the last five statements say that
+\[ 1-f_k(d)\le\frac1M\ \ (k\ge k_0(M)),\qquad 1-f_k(d)\ge\binom{2m}{m}4^{-m},\qquad k\,(1-f_k(d))^2\le C_d, \]
+and that $k\,(1-f_k(d))^2\ge1.9044=1.38^2$ for all large $k$, with $5.29=2.30^2$ in place of $1.9044$ when $d=1$. They mention only the counts \texttt{decided d k}, so they do not depend on the probabilistic language of Sections~\ref{sec:pair}--\ref{sec:rate}.
+
+Parts (a)--(c) of Proposition~\ref{prop:constant} involve two further quantities. The rational numbers \texttt{Z d n} and \texttt{A d j n} are defined by recursion on the tree of digits, and the theorems \texttt{Z\_mean} and \texttt{A\_mean} identify them with averages over the $2^n$ choices of the first $n$ digits: the mean number of level-zero active times among the first $n$ steps, and the proportion of choices with at least $j$ active times among the first $n$ steps. The functions that count active times are part of what a reader of (a)--(c) has to check, and they are longer than the definitions above.
+
+For Lemma~\ref{lem:waiting} the gap after three steps is introduced by a relation, and parts (i) and (ii) are stated for any $c''$ that satisfies it:
+
+\begin{lean}
+def NewGap (k : Nat) (x c c'' : G) : Prop :=
+  p^3*c'' = 3*c + u ((3:G)^k*x + c) - (3:G)^k * u x
+
+theorem waiting1 (k : Nat) (x c c'' : G) (hx : ¬ Even x)
+    (hc : ValGe 4 c) (h : NewGap k x c c'') : Even c''
+theorem waiting2 (k : Nat) (x c c'' : G) (hx : ¬ Even x)
+    (hc : Val 3 c) (h : NewGap k x c c'') : ¬ Even c''
+\end{lean}
+
+\noindent where \texttt{Val n c} means $\vp(c)=n$ and \texttt{ValGe n c} means $\vp(c)\ge n$. The theorem \texttt{fair\_coin} is the probabilistic part of (iii), stated for a pair $z$, $z+d$ at a common free time after $t$ digits: whatever the first $t$ digits are, the continuations for which the points are odd form four classes modulo $\pi^3$, one for each unit, and the gap three steps later is odd on exactly two of them.
+
+\subsection{What is not formalized}
+The following are not formalized: the results of Section~\ref{sec:map}, Theorems~\ref{thm:digits}, \ref{thm:family} and~\ref{thm:counts}, Theorems~\ref{thm:walk} and~\ref{thm:gap}, Lemmas~\ref{lem:tau}, \ref{lem:reduction} and~\ref{lem:last}, Proposition~\ref{prop:conditional}, and everything in Sections~\ref{sec:further} and~\ref{sec:cycles}. Wallis' formula, which turns $h(j)$ into $1/\sqrt{\cpi j}$, is not formalized either; the Lean statements use $h(j)$ and rational numbers throughout.
+
+\subsection{Files}
+The eight Lean files of Table~\ref{tab:files} are deposited together with this paper at \url{https://doi.org/10.5281/zenodo.25800567}, a link that always leads to the latest version, and with the Python scripts of the numerical experiments. The scripts are a record of the computations and not a packaged pipeline. Their comments and printed messages were translated from Italian after the runs, and the translation did not touch the rest of the code; many variable names are still Italian. Some of the scripts read intermediate files written by earlier steps, and we have not checked that every measured value of the paper can be regenerated from them alone. The script \texttt{cycles\_check.py} recomputes the data of Section~\ref{sec:cycles}.
+
+\begin{table}[ht]
+\caption{The Lean files. Each file from \texttt{theorem10.lean} to \texttt{proposition14.lean} repeats the material of the ones before it, so \texttt{proposition14.lean} and \texttt{fair\_coin.lean} together contain every formal result of this paper. The last column gives the first 16 hexadecimal digits of the SHA-256 hash.}\label{tab:files}
+\small
+\begin{tabular}{@{}lrll@{}}
+\toprule
+file & lines & main content & SHA-256\\
+\midrule
+\texttt{theorem7.lean} & 951 & Theorem~\ref{thm:reach} & \texttt{abc6226324127c70}\\
+\texttt{clock.lean} & 625 & a step towards Theorem~\ref{thm:density} & \texttt{4933becd969d3fde}\\
+\texttt{theorem10.lean} & 3{,}128 & Theorem~\ref{thm:density} & \texttt{a333aabda9181835}\\
+\texttt{theorem11.lean} & 3{,}626 & Theorem~\ref{thm:lower} & \texttt{5e2d1b02282cd17a}\\
+\texttt{theorem12.lean} & 4{,}630 & Theorem~\ref{thm:upper} & \texttt{11d1d993606b5767}\\
+\texttt{proposition14.lean} & 6{,}412 & Proposition~\ref{prop:constant} & \texttt{b5f4d23916930820}\\
+\texttt{waiting\_lemma.lean} & 847 & Lemma~\ref{lem:waiting}, algebraic part & \texttt{5223428388fafb10}\\
+\texttt{fair\_coin.lean} & 3{,}536 & Lemma~\ref{lem:waiting}, complete & \texttt{1dba2ccdcd75d13d}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Related work}\label{sec:related}
+
+We searched arXiv, Crossref, the OEIS and the web on 29 December 2026. We found no work that uses the rule $3z+u(z)$ with the unit chosen modulo $\pi^3$, and none on the merging of nearby orbits on the Gaussian integers. A search of this kind cannot exclude work that is not indexed. Apart from Tao's paper \cite{Tao22}, we know the works cited in this section from their abstracts, bibliographic records and automatic summaries of their pages, not from a full reading, and the descriptions below are limited accordingly.
+
+\subsection*{Collatz-type maps on the Gaussian integers}
+Joseph \cite{Joseph98} extended the $3x+1$ function to $\mathbb Z_2[i]$, and Kucinski \cite{Kucinski} studied the cycles of that extension on the Gaussian integers. In \cite{Kucinski} the map has four cases according to the residue modulo~$2$, namely $n/2$, $(3n+1)/2$, $(3n+i)/2$ and $(3n+1+i)/2$, and $77$ cycles of period at most $400$ are listed. We know \cite{Joseph98} only through \cite{Kucinski}. The divisor there is $2$, not $1+i$. Alvarado's slides \cite{Alvarado} divide by $1+i$ and send an odd $z$ to $(2+i)z+u$ with a unit $u$ that does not depend on~$z$. The OEIS entry \cite{OEIS} uses $z\mapsto3iz+(1+i)$ and then halves the real and imaginary parts separately. Kionke \cite{Kionke} treats divergent points of Collatz mappings in higher dimension in a general framework. Siegel and O'Dwyer \cite{SiegelODwyer} prove almost-boundedness results for Collatz-type maps on number rings; this concerns the size of orbits, as in \cite{Tao22}, and we have not checked whether the map $T$ satisfies their hypotheses.
+
+The choice of the unit modulo $\pi^3$ is what separates $T$ from these maps: it forces three divisions after every odd step, and Proposition~\ref{prop:threshold} shows what is lost without it.
+
+\subsection*{Merging of orbits on the integers}
+Gao \cite{Gao93} studied consecutive integers of the same height in the Collatz problem, and Elia and Tucker \cite{EliaTucker} gave an infinite family of counterexamples to a conjecture of Garner on such pairs. Petojevi\'c and Tamura \cite{PetojevicTamura} study the coalescence of orbits for Collatz-type maps on the integers, and error terms of order $n^{-1/2}$ appear in their abstract. Beale \cite{Beale} studies the coalescence of two orbits with the minimum number of halvings for maps $ax\pm1$, finds that the multiplier $3$ is exceptional, and reports a Lean~4 formalization of the main results. A public repository by Said Duran \cite{SaidDuran} is presented by its author as a Lean-verified proof of a conjecture of Gao on the merging of the orbits of $n$ and $n+1$; we read only its description and did not compile it. We have not compared the statements of these works with ours in detail. A rate of order $1/\sqrt k$ for merging is therefore not new on the integers; Theorems~\ref{thm:lower} and~\ref{thm:upper} establish it for $T$ on $\Zi$.
+
+\subsection*{Stochastic models and Tao's theorem}
+Kontorovich and Lagarias \cite{KL} survey stochastic models for the $3x+1$ and $5x+1$ problems. Sections~\ref{sec:pair}--\ref{sec:constant} are in that tradition: the digits of a random starting point are treated as fair coins, which is exact for the Haar measure on $\Zi_\pi$, and the difficulty lies in the dependence between the two orbits of a pair. Tao \cite{Tao22} proved that almost all orbits of the Collatz map attain almost bounded values; Proposition~\ref{prop:syracuse} and Claim~\ref{claim:fourier} transport the objects of his proof to a single orbit of~$T$. They do not address the pair, which is where Hypothesis~\ref{hyp:H2} lies.
+
+\section{Use of AI tools}\label{sec:ai}
+
+The questions of this paper are the author's: what a Collatz rule on the complex plane should be, and how neighbouring starting points behave under it. The specific rule, with the unit chosen modulo $\pi^3$, the statements, the hand proofs, the numerical experiments, the Lean formalization and the text were produced by Claude, an AI model made by Anthropic, in sessions directed by the author in December 2026. The author chose the direction at each step and takes responsibility for the paper.
+
+The formal proofs are checked by the Lean~4 kernel, as described in Section~\ref{sec:lean}. The hand proofs and the arguments labelled ``proposed'' have not been refereed or reviewed by a mathematician, and they should be given the trust due to unrefereed work. The measured values were computed in the same sessions and are given with their sample sizes; Section~\ref{sec:lean} says which scripts are deposited.
+
+Three other AI models were asked a written question about Hypothesis~\ref{hyp:H2}: Qwen (Alibaba), ChatGPT (OpenAI) and Gemini (Google). None produced a proof. The collision form of Remark~\ref{rem:collision} was suggested independently by ChatGPT and by Gemini, and the identity was then checked by hand.
+
+\begin{thebibliography}{99}
+
+\bibitem{Alvarado} A. Alvarado, \emph{The Collatz conjecture over the Gaussian integers}, slides, Physics and Mathematics Colloquium, University of Colima, 2 April 2025. \url{https://fefoaranda.com/wp-content/uploads/2025/04/colima-alvarado-2025.pdf}
+
+\bibitem{Beale} R. Beale, \emph{Three is a magic number: minimum-budget coalescence in generalised Collatz maps -- the exceptional case of multiplier three}, preprint, arXiv:2612.31375, 2026.
+
+\bibitem{EliaTucker} M. Elia and A. Tucker, \emph{Consecutive integers and the Collatz conjecture}, preprint, arXiv:1511.09141, 2015.
+
+\bibitem{Gao93} G.-G. Gao, \emph{On consecutive numbers of the same height in the Collatz problem}, Discrete Math. \textbf{112} (1993), no.~1--3, 261--267. \href{https://doi.org/10.1016/0012-365X(93)90240-T}{doi:10.1016/0012-365X(93)90240-T}
+
+\bibitem{Joseph98} J. A. Joseph, \emph{A chaotic extension of the $3x+1$ function to $\mathbb Z_2[i]$}, Fibonacci Quart. \textbf{36} (1998), no.~4, 309--316. \href{https://doi.org/10.1080/00150517.1998.12428913}{doi:10.1080/00150517.1998.12428913}
+
+\bibitem{Kionke} S. Kionke, \emph{A geometric approach to divergent points of higher dimensional Collatz mappings}, Monatsh. Math. \textbf{182} (2017), 851--863. \href{https://doi.org/10.1007/s00605-016-0947-4}{doi:10.1007/s00605-016-0947-4}
+
+\bibitem{KL} A. V. Kontorovich and J. C. Lagarias, \emph{Stochastic models for the $3x+1$ and $5x+1$ problems}, in: The Ultimate Challenge: The $3x+1$ Problem, Amer. Math. Soc., Providence, RI, 2010, pp.~131--188. arXiv:0910.1944.
+
+\bibitem{Kucinski} G. I. Kucinski, \emph{Cycles for the $3x+1$ map on the Gaussian integers}, University of Scranton, May 2000. \url{https://monks.scranton.edu/files/pubs/kucinski.pdf}
+
+\bibitem{Lagarias85} J. C. Lagarias, \emph{The $3x+1$ problem and its generalizations}, Amer. Math. Monthly \textbf{92} (1985), no.~1, 3--23. \href{https://doi.org/10.2307/2322189}{doi:10.2307/2322189}
+
+\bibitem{LagariasBook} J. C. Lagarias (ed.), \emph{The Ultimate Challenge: The $3x+1$ Problem}, Amer. Math. Soc., Providence, RI, 2010. \href{https://doi.org/10.1090/mbk/078}{doi:10.1090/mbk/078}
+
+\bibitem{Lean4} L. de Moura and S. Ullrich, \emph{The Lean 4 theorem prover and programming language}, in: Automated Deduction -- CADE 28, Lecture Notes in Comput. Sci., Springer, Cham, 2021, pp.~625--635. \href{https://doi.org/10.1007/978-3-030-79876-5_37}{doi:10.1007/978-3-030-79876-5\_37}
+
+\bibitem{OEIS} OEIS Foundation Inc., \emph{Entry A224067}, The On-Line Encyclopedia of Integer Sequences (contributed by J. Perry, 2013). \url{https://oeis.org/A224067}
+
+\bibitem{PetojevicTamura} A. Petojevi\'c and S. Tamura, \emph{Coalescence of orbits, natural density of invariant sets and primes for Collatz-type maps}, preprint, arXiv:2611.39424, 2026.
+
+\bibitem{SaidDuran} Said Duran, \emph{gao-palomar}, Lean~4 repository, 2026. \url{https://github.com/theswordofthemorning/gao-palomar}
+
+\bibitem{SiegelODwyer} M. Siegel and R. O'Dwyer, \emph{Almost-boundedness of Collatz-type maps on number rings via Archimedean methods}, preprint, arXiv:2609.33018, 2026.
+
+\bibitem{Tao22} T. Tao, \emph{Almost all orbits of the Collatz map attain almost bounded values}, Forum Math. Pi \textbf{10} (2022), Paper No.~e12, 56~pp. \href{https://doi.org/10.1017/fmp.2022.8}{doi:10.1017/fmp.2022.8}
+
+\end{thebibliography}
+
+\end{document}
